@@ -11,6 +11,7 @@
     "migrate:transaction-goal": "node scripts/migrate-transaction-goal.js",
     "migrate:financial-goals": "node scripts/migrate-financial-goals.js",
     "migrate:daily": "node scripts/migrate-daily.js",
+    "migrate:login-activities": "node scripts/migrate-login-activities.js",
     "backup:critical": "node scripts/backup-critical-data.js",
     "preview:agreement": "node scripts/preview-agreement.js"
   },

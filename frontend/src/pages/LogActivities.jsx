@@ -1,133 +1,180 @@
-import React, { useEffect, useState } from 'react';
-import axios from 'axios';
-import { Card, Table, Tag, Tooltip, Button, Avatar, Input, Space, Grid } from 'antd'; // Tambah Grid
-import { 
-    SafetyCertificateOutlined, 
-    ReloadOutlined, 
-    UserOutlined, 
+import { useCallback, useEffect, useState } from 'react';
+import {
+    Avatar,
+    Button,
+    Card,
+    DatePicker,
+    Grid,
+    Input,
+    Space,
+    Table,
+    Tag,
+    Tooltip,
+} from 'antd';
+import {
     ClockCircleOutlined,
-    SearchOutlined
+    CloseCircleOutlined,
+    LaptopOutlined,
+    MobileOutlined,
+    ReloadOutlined,
+    SafetyCertificateOutlined,
+    SearchOutlined,
+    TabletOutlined,
+    UserOutlined,
 } from '@ant-design/icons';
-import { HeadNavbar } from '../components'; 
+import dayjs from 'dayjs';
+import moment from 'moment';
 import Swal from 'sweetalert2';
-import moment from 'moment'; 
+import { useNavigate } from 'react-router-dom';
+import api from '../api';
+import { getSessionToken, getSessionUser } from '../authSession';
+import { HeadNavbar } from '../components';
 
+const { RangePicker } = DatePicker;
 const { useBreakpoint } = Grid;
+
+const DeviceIcon = ({ type }) => {
+    if (type === 'Handphone') return <MobileOutlined />;
+    if (type === 'Tablet') return <TabletOutlined />;
+    return <LaptopOutlined />;
+};
+
+const datePresets = [
+    { label: 'Hari ini', value: [dayjs().startOf('day'), dayjs().endOf('day')] },
+    { label: '7 hari terakhir', value: [dayjs().subtract(6, 'day').startOf('day'), dayjs().endOf('day')] },
+    { label: '30 hari terakhir', value: [dayjs().subtract(29, 'day').startOf('day'), dayjs().endOf('day')] },
+    { label: 'Bulan ini', value: [dayjs().startOf('month'), dayjs().endOf('month')] },
+];
 
 const LogActivities = () => {
     const screens = useBreakpoint();
-
-    const user = JSON.parse(sessionStorage.getItem('user')) || { role: 'guest' };
+    const navigate = useNavigate();
+    const user = getSessionUser() || { role: 'guest' };
     const isAdmin = user.role === 'admin';
-    const token = sessionStorage.getItem('accessToken');
+    const token = getSessionToken();
 
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [dateRange, setDateRange] = useState(null);
+    const [pagination, setPagination] = useState({ current: 1, pageSize: 8 });
+
+    const fetchLogs = useCallback(async (range = null) => {
+        if (!isAdmin || !token) return;
+
+        setLoading(true);
+        try {
+            const params = range?.[0] && range?.[1]
+                ? {
+                    startDate: range[0].format('YYYY-MM-DD'),
+                    endDate: range[1].format('YYYY-MM-DD'),
+                }
+                : {};
+            const response = await api.get('/activity-logs', { params });
+            const dataWithKey = response.data.data.map((item, index) => ({
+                ...item,
+                key: item.id || `${item.user_id}-${item.login_at}-${index}`,
+            }));
+            setLogs(dataWithKey);
+        } catch (error) {
+            console.error('Error Fetch Logs:', error);
+            const status = error.response?.status;
+            if (status === 401 || status === 403) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Sesi tidak valid',
+                    text: 'Silakan login ulang.',
+                    confirmButtonText: 'Login',
+                }).then(() => {
+                    sessionStorage.clear();
+                    window.location.href = '/login';
+                });
+            } else {
+                Swal.fire('Gagal memuat log', error.response?.data?.message || 'Silakan coba kembali.', 'error');
+            }
+        } finally {
+            setLoading(false);
+        }
+    }, [isAdmin, token]);
 
     useEffect(() => {
         if (!isAdmin) {
             Swal.fire({
                 icon: 'error',
-                title: 'Akses Ditolak!',
-                text: 'Halaman ini sangat rahasia.',
-                confirmButtonText: 'Kembali',
+                title: 'Akses Ditolak',
+                text: 'Halaman Log Activities hanya tersedia untuk Administrator.',
+                confirmButtonText: 'Kembali ke Dashboard',
                 confirmButtonColor: '#d33',
-                allowOutsideClick: false
-            });
-        } else {
-            if (!token) {
-                Swal.fire('Error', 'Token hilang, login ulang.', 'error');
-                return;
-            }
-            fetchLogs();
+                allowOutsideClick: false,
+            }).then(() => navigate('/dashboard', { replace: true }));
+            return;
         }
-    }, []);
 
-    const fetchLogs = async () => {
-        if (!isAdmin) return; 
-
-        setLoading(true);
-        try {
-            const response = await axios.get(`${import.meta.env.VITE_API_URL}/admin/activity-logs`, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            
-            const dataWithKey = response.data.data.map((item, index) => ({
-                ...item,
-                key: item.id || index
-            }));
-
-            setLogs(dataWithKey);
-            setLoading(false);
-
-        } catch (err) {
-            console.error("Error Fetch Logs:", err);
-            setLoading(false);
-            if (err.response && err.response.status === 403) {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Sesi Invalid',
-                    text: 'Silakan login ulang.',
-                    confirmButtonText: 'Login',
-                }).then(() => {
-                    sessionStorage.clear();
-                    window.location.href = '/login'; 
-                });
-            }
+        if (!token) {
+            Swal.fire('Error', 'Token hilang, login ulang.', 'error');
+            return;
         }
-    };
+        fetchLogs();
+    }, [fetchLogs, isAdmin, navigate, token]);
 
-    const getAvatarSrc = (filename) => {
+    const getAvatarSrc = filename => {
         if (!filename) return null;
         if (filename.startsWith('http')) return filename;
         return `${import.meta.env.VITE_API_URL}/public/uploads/${filename}`;
     };
 
+    const handleDateChange = range => {
+        setDateRange(range);
+        setPagination(current => ({ ...current, current: 1 }));
+        fetchLogs(range);
+    };
+
+    const resetDateFilter = () => handleDateChange(null);
+
     const columns = [
         {
             title: 'No',
             key: 'index',
-            width: 60,
+            width: 70,
             fixed: screens.md ? 'left' : false,
             align: 'center',
-            render: (text, record, index) => <b>{index + 1}</b>,
+            render: (_text, _record, index) => (
+                <b>{((pagination.current - 1) * pagination.pageSize) + index + 1}</b>
+            ),
         },
         {
             title: 'User Login',
             dataIndex: 'username',
             key: 'username',
-            width: 200,
+            width: 220,
             filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-                <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
+                <div style={{ padding: 8 }} onKeyDown={event => event.stopPropagation()}>
                     <Input
-                        placeholder="Cari Username"
+                        placeholder="Cari username"
                         value={selectedKeys[0]}
-                        onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
+                        onChange={event => setSelectedKeys(event.target.value ? [event.target.value] : [])}
                         onPressEnter={() => confirm()}
                         style={{ marginBottom: 8, display: 'block' }}
                     />
                     <Space>
-                        <Button type="primary" onClick={() => confirm()} icon={<SearchOutlined />} size="small" style={{ width: 90 }}>
-                            Search
+                        <Button type="primary" onClick={() => confirm()} icon={<SearchOutlined />} size="small">
+                            Cari
                         </Button>
-                        <Button onClick={() => clearFilters()} size="small" style={{ width: 90 }}>
-                            Reset
-                        </Button>
+                        <Button onClick={() => clearFilters?.()} size="small">Reset</Button>
                     </Space>
                 </div>
             ),
-            filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
-            onFilter: (value, record) => record.username.toLowerCase().includes(value.toLowerCase()),
+            filterIcon: filtered => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+            onFilter: (value, record) => (record.username || '').toLowerCase().includes(value.toLowerCase()),
             render: (text, record) => (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <Avatar 
-                        src={getAvatarSrc(record.avatar)} 
-                        icon={<UserOutlined />} 
+                <div className="log-user-cell">
+                    <Avatar
+                        src={getAvatarSrc(record.avatar)}
+                        icon={<UserOutlined />}
                         style={{ backgroundColor: record.role === 'admin' ? '#fde3cf' : '#87d068', flexShrink: 0 }}
                     />
-                    <div style={{ overflow: 'hidden' }}>
-                        <div style={{ fontWeight: '600', fontSize: '14px', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{text}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>ID: {record.user_id}</div>
+                    <div>
+                        <strong>{text}</strong>
+                        <span>ID: {record.user_id}</span>
                     </div>
                 </div>
             ),
@@ -137,105 +184,140 @@ const LogActivities = () => {
             dataIndex: 'role',
             key: 'role',
             align: 'center',
-            width: 100,
+            width: 110,
             filters: [
                 { text: 'Admin', value: 'admin' },
                 { text: 'User', value: 'user' },
             ],
             onFilter: (value, record) => record.role === value,
-            render: (role) => (
-                <Tag color={role === 'admin' ? 'red' : 'green'} style={{ fontWeight: 'bold', borderRadius: '20px' }}>
+            render: role => (
+                <Tag color={role === 'admin' ? 'red' : 'green'} className="log-role-tag">
                     {role ? role.toUpperCase() : '-'}
                 </Tag>
             ),
+        },
+        {
+            title: 'Perangkat Login',
+            key: 'device',
+            width: 330,
+            filters: [
+                { text: 'Handphone', value: 'Handphone' },
+                { text: 'Tablet', value: 'Tablet' },
+                { text: 'Laptop / PC', value: 'Laptop / PC' },
+                { text: 'Tidak diketahui', value: 'Tidak diketahui' },
+            ],
+            onFilter: (value, record) => (record.device_type || 'Tidak diketahui') === value,
+            render: (_value, record) => {
+                const type = record.device_type || 'Tidak diketahui';
+                const details = [record.operating_system, record.browser_name].filter(Boolean).join(' • ');
+                const networkDetails = [record.screen_resolution, record.ip_address ? `IP ${record.ip_address}` : null]
+                    .filter(Boolean)
+                    .join(' • ');
+                return (
+                    <Tooltip title={record.user_agent || 'Log lama belum memiliki User-Agent'} placement="topLeft">
+                        <div className="log-device-cell">
+                            <span className="log-device-cell__icon"><DeviceIcon type={type} /></span>
+                            <div>
+                                <div className="log-device-cell__title">
+                                    <strong>{record.device_name || 'Perangkat tidak diketahui'}</strong>
+                                    <Tag>{type}</Tag>
+                                </div>
+                                <span>{details || 'Detail perangkat belum tersedia'}</span>
+                                {networkDetails && <span>{networkDetails}</span>}
+                                {(record.timezone || record.language) && (
+                                    <span>{[record.timezone, record.language].filter(Boolean).join(' • ')}</span>
+                                )}
+                            </div>
+                        </div>
+                    </Tooltip>
+                );
+            },
         },
         {
             title: 'Waktu Login',
             dataIndex: 'login_at',
             key: 'login_at',
             width: 220,
-            sorter: (a, b) => moment(a.login_at).unix() - moment(b.login_at).unix(),
+            sorter: (first, second) => moment(first.login_at).unix() - moment(second.login_at).unix(),
             defaultSortOrder: 'descend',
-            render: (date) => (
-                <div style={{ color: 'var(--text-muted)', fontSize: '13px' }}>
-                    <ClockCircleOutlined style={{ marginRight: '6px', color: '#faad14' }} />
-                    {moment(date).format('DD MMM YYYY')} 
-                    <span style={{ margin: '0 6px', color: '#ccc' }}>|</span>
-                    <strong style={{ color: 'var(--text-main)' }}>{moment(date).format('HH:mm')}</strong>
+            render: date => (
+                <div className="log-time-cell">
+                    <ClockCircleOutlined />
+                    <span>{moment(date).format('DD MMM YYYY')}</span>
+                    <i>|</i>
+                    <strong>{moment(date).format('HH:mm')}</strong>
                 </div>
             ),
         },
     ];
+
+    if (!isAdmin) return null;
 
     return (
         <div>
             <HeadNavbar
                 title="Zipal Logs Activities"
                 icon={<SafetyCertificateOutlined />}
-                description="Audit Sistem Dari kedua user siapa saja yang masuk untuk login"
+                description="Audit sistem login pengguna beserta waktu dan detail perangkat yang digunakan"
             />
 
-            {/* Container Padding Responsif */}
-            <div style={{ 
-                padding: screens.md ? '0 20px 40px 20px' : '0 10px 20px 10px',
-                marginTop: screens.md ? '0' : '10px' 
-            }}>
-                
-                {isAdmin && (
-                    <div style={{ 
-                        display: 'flex', 
-                        // Flex direction column di HP, Row di Tablet+
-                        flexDirection: screens.md ? 'row' : 'column', 
-                        justifyContent: 'space-between', 
-                        alignItems: screens.md ? 'center' : 'flex-start', 
-                        marginBottom: '20px',
-                        gap: '10px' // Jarak antar elemen saat stack
-                    }}>
-                        <div style={{ color: 'var(--text-muted)', fontSize: screens.md ? '14px' : '13px' }}>
-                            Total Logs: <b>{logs.length}</b> record
-                        </div>
-                        <div style={{ display: 'flex', gap: '10px', width: screens.md ? 'auto' : '100%' }}>
-                            <Tooltip title="Muat ulang data log">
-                                <Button 
-                                    type="primary" 
-                                    icon={<ReloadOutlined />} 
-                                    onClick={fetchLogs} 
-                                    loading={loading}
-                                    style={{ borderRadius: '6px', width: screens.md ? 'auto' : '100%' }} // Full width button di HP
-                                >
-                                    Refresh Data
-                                </Button>
-                            </Tooltip>
-                        </div>
+            <div className="log-activities-page">
+                <div className="log-toolbar">
+                    <div className="log-toolbar__summary">
+                        <span>Total Logs</span>
+                        <strong>{logs.length}</strong>
+                        <small>{dateRange ? 'sesuai rentang tanggal' : 'seluruh record'}</small>
                     </div>
-                )}
-
-                <Card 
-                    variant="borderless" 
-                    style={{ borderRadius: '12px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)', overflow: 'hidden' }}
-                    bodyStyle={{ padding: '0' }}
-                >
-                    {isAdmin ? (
-                        <Table
-                            columns={columns}
-                            dataSource={logs}
-                            pagination={{ 
-                                pageSize: 8, 
-                                showTotal: (total, range) => screens.md ? `${range[0]}-${range[1]} dari ${total} logs` : `${total} Logs`, // Sederhanakan pagination text di HP
-                                size: screens.md ? 'default' : 'small'
-                            }}
-                            loading={loading}
-                            // FITUR UTAMA RESPONSIVE: Scroll X
-                            scroll={{ x: 800 }} 
-                            rowClassName={(record) => record.role === 'admin' ? 'bg-red-50 hover:bg-red-100' : 'hover:bg-gray-50'}
-                        />
-                    ) : (
-                        <div style={{ textAlign: 'center', padding: '40px 20px', color: '#ff4d4f' }}>
-                            <SafetyCertificateOutlined style={{ fontSize: '40px', marginBottom: '20px', opacity: 0.5 }} />
-                            <h3>Akses Terbatas</h3>
-                            <p style={{ fontSize: '12px' }}>Hanya Administrator yang memiliki izin.</p>
+                    <div className="log-toolbar__filters">
+                        <div className="log-date-filter">
+                            <span>Filter tanggal login</span>
+                            <RangePicker
+                                value={dateRange}
+                                onChange={handleDateChange}
+                                presets={datePresets}
+                                format="DD MMM YYYY"
+                                placeholder={['Tanggal awal', 'Tanggal akhir']}
+                                allowClear
+                                disabled={loading}
+                                inputReadOnly={!screens.md}
+                            />
                         </div>
-                    )}
+                        <Button
+                            icon={<CloseCircleOutlined />}
+                            onClick={resetDateFilter}
+                            disabled={!dateRange || loading}
+                        >
+                            Reset Filter
+                        </Button>
+                        <Tooltip title="Muat ulang data log">
+                            <Button type="primary" icon={<ReloadOutlined />} onClick={() => fetchLogs(dateRange)} loading={loading}>
+                                Refresh Data
+                            </Button>
+                        </Tooltip>
+                    </div>
+                </div>
+
+                <Card className="log-table-card" variant="borderless" styles={{ body: { padding: 0 } }}>
+                    <Table
+                        columns={columns}
+                        dataSource={logs}
+                        pagination={{
+                            ...pagination,
+                            showSizeChanger: true,
+                            pageSizeOptions: [8, 16, 32, 64],
+                            showTotal: (total, range) => screens.md
+                                ? `${range[0]}-${range[1]} dari ${total} logs`
+                                : `${total} Logs`,
+                            size: screens.md ? 'default' : 'small',
+                        }}
+                        onChange={nextPagination => setPagination({
+                            current: nextPagination.current || 1,
+                            pageSize: nextPagination.pageSize || 8,
+                        })}
+                        loading={loading}
+                        scroll={{ x: 1180 }}
+                        rowClassName={record => record.role === 'admin' ? 'log-row-admin' : ''}
+                    />
                 </Card>
             </div>
         </div>
