@@ -102,8 +102,9 @@ const Profile = () => {
   };
 
   const updateLocalUser = (updatedUser) => {
-    sessionStorage.setItem('user', JSON.stringify(updatedUser));
-    setCurrentUser(updatedUser);
+    const mergedUser = { ...currentUser, ...updatedUser };
+    sessionStorage.setItem('user', JSON.stringify(mergedUser));
+    setCurrentUser(mergedUser);
     if (refreshHeader) refreshHeader();
   };
 

@@ -6,6 +6,7 @@ import { startSession } from "../authSession";
 import api from "../api";
 import ForgotPassword from "./ForgotPassword";
 import ThemeIndicator from './ThemeIndicator';
+import { collectDeviceMetadata } from '../utils/deviceInfo';
 
 const FormLayout = () => {
   const captchaRequired = !(import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname));
@@ -33,9 +34,11 @@ const FormLayout = () => {
     setLoading(true);
 
     try {
+      const device = await collectDeviceMetadata();
       const response = await api.post("/login", {
         username: values.username,
         password: values.password,
+        device,
       });
 
       const { accessToken, data } = response.data;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'; 
-import { AppstoreAddOutlined, AreaChartOutlined, CalendarOutlined, HistoryOutlined, SafetyCertificateOutlined , DollarCircleOutlined, DashboardOutlined, UserOutlined, FileOutlined, LogoutOutlined , EyeOutlined , EyeInvisibleOutlined , WalletOutlined,  TeamOutlined, IdcardOutlined, MenuOutlined } from '@ant-design/icons';
+import { AppstoreAddOutlined, AreaChartOutlined, CalendarOutlined, HistoryOutlined, SafetyCertificateOutlined , DollarCircleOutlined, DashboardOutlined, UserOutlined, FileOutlined, LogoutOutlined , EyeOutlined , EyeInvisibleOutlined , WalletOutlined,  TeamOutlined, IdcardOutlined, MenuOutlined, MobileOutlined, TabletOutlined, LaptopOutlined, GlobalOutlined } from '@ant-design/icons';
 import { Avatar, Button, Layout, Menu, theme, Modal, Typography, Tag, Divider, Descriptions, Drawer, Grid } from 'antd';
 import { useNavigate, useLocation, Outlet } from 'react-router-dom';
 import Swal from 'sweetalert2'
@@ -9,7 +9,14 @@ import ThemeIndicator from './ThemeIndicator';
 import GuideTour from './GuideTour';
 import { useAutomaticTheme } from '../themeContext';
 import { clearSession, getSessionUser } from '../authSession';
+import { getCurrentDeviceSummary } from '../utils/deviceInfo';
 const avatarFor = user => !user.avatar ? null : user.avatar.startsWith('http') ? user.avatar : `${import.meta.env.VITE_API_URL}/public/uploads/${user.avatar}`;
+
+const DeviceIcon = ({ type }) => {
+  if (type === 'Handphone') return <MobileOutlined />;
+  if (type === 'Tablet') return <TabletOutlined />;
+  return <LaptopOutlined />;
+};
 
 const { Header, Content, Footer, Sider } = Layout;
 const { Title, Text } = Typography;
@@ -91,6 +98,7 @@ const DashboardLayout = () => {
   const [showCashBalance, setShowCashBalance] = useState(false);
   const [showDailyBalance, setShowDailyBalance] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const currentDevice = currentUser.device || getCurrentDeviceSummary();
 
   const { token: { colorBgContainer, borderRadiusLG } } = theme.useToken();
   const navigate = useNavigate();
@@ -169,13 +177,9 @@ const DashboardLayout = () => {
   const handleProfileModalOk = () => { setIsProfileModalOpen(false); };
   const handleProfileModalCancel = () => { setIsProfileModalOpen(false); };
 
-
-  const filteredMenu = menuItems.filter(item => {
-    if (item.key === '/dashboard/logactivities') {
-        return currentUser.role === 'admin'; // Hanya true jika admin
-    }
-    return true;
-  });
+  const visibleMenuItems = menuItems.filter(item =>
+    item.key !== '/dashboard/logactivities' || currentUser.role === 'admin'
+  );
 
   const handleNavigation = ({ key }) => {
     setMobileNavOpen(false);
@@ -194,7 +198,7 @@ const DashboardLayout = () => {
             theme={mode}
             mode="inline" 
             selectedKeys={[location.pathname]} 
-            items={filteredMenu} 
+            items={visibleMenuItems}
             onClick={handleNavigation}
         />
 
@@ -212,7 +216,7 @@ const DashboardLayout = () => {
         onClose={() => setMobileNavOpen(false)}
         styles={{ body:{ padding:12 } }}
       >
-        <Menu theme={mode} mode="inline" selectedKeys={[location.pathname]} items={filteredMenu} onClick={handleNavigation} />
+        <Menu theme={mode} mode="inline" selectedKeys={[location.pathname]} items={visibleMenuItems} onClick={handleNavigation} />
         <Button className="mobile-navigation-drawer__logout" onClick={LogoutAccount} icon={<LogoutOutlined />}>Logout</Button>
       </Drawer>
 
@@ -247,16 +251,17 @@ const DashboardLayout = () => {
       </Layout>
 
       <Modal
+         className="profile-device-modal"
          title={null}
          open={isProfileModalOpen} 
          onOk={handleProfileModalOk}
          onCancel={handleProfileModalCancel}
          footer={[ <Button key="edit" type="primary" onClick={() => { setIsProfileModalOpen(false); navigate('/dashboard/profile'); }}>Edit Profile </Button>, <Button key="close"
          onClick={handleProfileModalCancel}> Tutup </Button>]}
-         centered width={400}>
-         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '20px 0' }}>
-            <div style={{ position: 'relative', marginBottom: '20px' }}>
-                <Avatar size={200} src={avatarUrl} icon={!avatarUrl && <UserOutlined />} style={{ backgroundColor: '#e6f7ff', border: '5px solid #1890ff', color: '#1890ff' }} />
+         centered width={screens.xs ? 'calc(100vw - 24px)' : 520}>
+         <div className="profile-modal__body">
+            <div className="profile-modal__avatar-wrap">
+                <Avatar size={screens.xs ? 112 : 160} src={avatarUrl} icon={!avatarUrl && <UserOutlined />} style={{ backgroundColor: '#e6f7ff', border: '5px solid #1890ff', color: '#1890ff' }} />
                 <div style={{ position: 'absolute', bottom: '10px', right: '10px', background: currentUser.role === 'admin' ? '#faad14' : '#52c41a', borderRadius: '50%', padding: '8px', border: '3px solid white', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}>
                     <IdcardOutlined style={{ color: 'white', fontSize: '20px' }} /> 
                 </div>
@@ -276,6 +281,24 @@ const DashboardLayout = () => {
                     <Text style={{ color: '#52c41a', fontSize: '15px' }}>● Active Account</Text>
                   </Descriptions.Item>
             </Descriptions>
+            <div className="profile-device-card">
+              <div className="profile-device-card__heading">
+                <span className="profile-device-card__icon"><DeviceIcon type={currentDevice.type} /></span>
+                <div>
+                  <strong>Perangkat login saat ini</strong>
+                  <span>{currentDevice.type || 'Tidak diketahui'}</span>
+                </div>
+              </div>
+              <div className="profile-device-card__grid">
+                <div><span>Nama perangkat</span><strong>{currentDevice.name || '-'}</strong></div>
+                <div><span>Sistem operasi</span><strong>{currentDevice.operatingSystem || '-'}</strong></div>
+                <div><span>Browser</span><strong>{currentDevice.browser || '-'}</strong></div>
+                <div><span>Resolusi layar</span><strong>{currentDevice.screenResolution || '-'}</strong></div>
+                <div><span>Zona waktu</span><strong>{currentDevice.timezone || '-'}</strong></div>
+                <div><span>Bahasa</span><strong>{currentDevice.language || '-'}</strong></div>
+                {currentDevice.ipAddress && <div className="profile-device-card__wide"><span>Alamat IP saat login</span><strong><GlobalOutlined /> {currentDevice.ipAddress}</strong></div>}
+              </div>
+            </div>
          </div>
       </Modal>
     </Layout>
